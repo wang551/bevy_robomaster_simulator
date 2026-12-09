@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Deserialize;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Resource, Deserialize, Reflect, Clone)]
 #[reflect(Resource)]
@@ -444,8 +444,29 @@ impl Default for ArmorConfig {
 }
 
 impl SimulationConfig {
+    /// Locate `config.toml`: prefer the current working directory (the dev
+    /// checkout layout), fall back to the directory holding the executable
+    /// (packaged release tarballs launched from anywhere), and otherwise
+    /// return the bare relative path so the failure message stays the same.
+    pub fn path() -> PathBuf {
+        let cwd = Path::new("config.toml");
+        if cwd.exists() {
+            return cwd.to_path_buf();
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                let bundled = dir.join("config.toml");
+                if bundled.exists() {
+                    return bundled;
+                }
+            }
+        }
+        cwd.to_path_buf()
+    }
+
     pub fn load() -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
-        let content = std::fs::read_to_string("config.toml")?;
+        let path = Self::path();
+        let content = std::fs::read_to_string(&path)?;
         Ok(toml::from_str(&content)?)
     }
 }
@@ -516,11 +537,11 @@ impl Plugin for ConfigPlugin {
 
         match watcher_result {
             Ok(mut watcher) => {
-                if let Err(e) = watcher.watch(Path::new("config.toml"), RecursiveMode::NonRecursive)
-                {
-                    warn!("Failed to watch config.toml: {}", e);
+                let config_path = SimulationConfig::path();
+                if let Err(e) = watcher.watch(&config_path, RecursiveMode::NonRecursive) {
+                    warn!("Failed to watch {}: {}", config_path.display(), e);
                 } else {
-                    info!("Config hot-reload enabled for config.toml");
+                    info!("Config hot-reload enabled for {}", config_path.display());
                     app.insert_resource(ConfigWatcher {
                         _watcher: watcher,
                         receiver: rx,
@@ -567,5 +588,19 @@ fn config_hot_reload(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_path_prefers_cwd() {
+        // `cargo test` runs with the manifest dir as cwd, where config.toml
+        // is checked in; the cwd copy must win over the exe-side fallback
+        // (target/debug/ has no config.toml next to the test binary).
+        assert_eq!(SimulationConfig::path(), PathBuf::from("config.toml"));
+        assert!(SimulationConfig::load().is_ok());
     }
 }

@@ -85,6 +85,6 @@ Set-Location $Repo
 # 注意：if 表达式赋值会拆包单元素数组（标量字符串 splat 时会逐字符传参），
 # 类型标注必须写在赋值目标上（右侧的 [string[]] 转型拦不住输出层拆包）
 [string[]]$profileArgs = if ($Dev) { @() } else { @("--release") }
-[string[]]$featureArgs = if ($Mode -eq "ros2") { @("--no-default-features", "--features", "ros2") } else { @() }
+[string[]]$featureArgs = if ($Mode -eq "ros2") { @("--no-default-features", "--features", "ros2,dynamic-linking") } else { @() }
 & cargo run @featureArgs @profileArgs @CargoArgs
 exit $LASTEXITCODE
