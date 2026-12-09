@@ -89,16 +89,19 @@ source install/setup.bash
 ```sh
 source /opt/ros/<distro>/setup.bash          # 同时会设置 ROS_DISTRO
 cd /path/to/bevy_robomaster_simulator
-export IDL_PACKAGE_FILTER=rm_interfaces;builtin_interfaces;geometry_msgs;sensor_msgs;std_msgs;visualization_msgs;tf2_msgs
+export IDL_PACKAGE_FILTER=rm_interfaces;builtin_interfaces;geometry_msgs;sensor_msgs;std_msgs;visualization_msgs;tf2_msgs;nav_msgs
 cargo run --no-default-features --features ros2 --release
 ```
 
 要点：
 
-- 必须用 `cargo run` 启动（而不是直接执行二进制）：它会把 `assets/` 资源路径和动态库路径注入环境（bevy dynamic_linking）。
-- `config.toml` 从**当前工作目录**读取，所以要保持在仓库根目录下启动。
+- 仿真器/自瞄联调推荐用 `cargo run` 启动：默认特性含 `dynamic-linking`（bevy 动态库，增量编译快），直接执行二进制会报找不到 `libbevy_dylib*.so`，`cargo run` 会注入 assets 路径与动态库路径。
+- 上面的命令用 `--no-default-features`，不含 `dynamic-linking`，产出的是**独立二进制**，可直接执行 `target/release/daedalus`（先 source ROS 环境）——发行包（`docs/build.md` 第六节）即按此方式构建。
+- `config.toml` 优先从**当前工作目录**读取，其次回退 exe 同目录，保持在仓库根目录下启动最方便。
 - 默认特性是 `talos`（共享内存通道）。ros2 采集激活时 Talos 插件自动跳过，二者不冲突；特殊情况下可用 `DAEDALUS_FORCE_TALOS_CAPTURE=1` 强制并存。
 - 首次编译较久（依赖全量构建），之后增量。
+
+> 只想跑仿真器联调、不写 Rust：可直接用预编译发行包（含 `rm_interfaces` overlay，解压后 `./run.sh`），见 `docs/build.md` 第六节。
 
 ### 2.4 首次自检
 

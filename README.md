@@ -85,6 +85,10 @@
 
 ## 💡 使用说明
 
+> 📦 **不想编译？** 提供 Ubuntu 22.04+Humble / 24.04+Jazzy / 26.04+Lyrical（x86_64）三个 ROS2 预编译包：
+> 在 GitHub Releases（或 `ci/**` 分支构建的 Actions artifacts）下载，解压后 `./run.sh` 即可，
+> 目标机只需装有对应 `ros-<distro>-ros-base`；详见 `docs/build.md` 第六节。
+
 ### ROS2 接口
 
 > 📘 基于此接口开发自瞄代码的完整指南（话题/坐标系/控制协议/弹道模型/Python & C++ 骨架模板）见 **[docs/ros2-autoaim.md](docs/ros2-autoaim.md)**。

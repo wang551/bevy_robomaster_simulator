@@ -9,6 +9,7 @@
 | 默认（talos） | `cargo run --release` | Windows / Linux / macOS | 仅需 Rust 工具链 |
 | ROS2 集成 | `cargo run --no-default-features --features ros2 --release` | Windows 用 pixi 环境（见二）；Linux 原生（见三） | ROS2 环境 + libclang + 已构建的 `rm_interfaces` |
 | 云台 mock 服务器 | `cargo run --features talos,ffmpeg --bin talos_gimbal_mock_server` | 同上 | FFmpeg 开发库（见四） |
+| 发行包（预编译，解压即用） | `bash packaging/build.sh <humble\|jazzy\|lyrical>` 或 GitHub Actions | 目标：Ubuntu 22.04/24.04/26.04 x86_64 | 本地需 Docker；或推 `ci/**` 分支 / `v*` tag 触发 CI（见六） |
 
 > ROS2 采集激活时 Talos 插件自动跳过；`DAEDALUS_FORCE_TALOS_CAPTURE=1` 可强制两者并存。
 
@@ -157,8 +158,9 @@ cargo run --no-default-features --features ros2 --release
 
 ### 流程要点（Linux 专属）
 
-- **必须用 `cargo run` 启动**：本仓库在 `Cargo.toml` 中无条件启用了 bevy 的 `dynamic_linking`，bevy 以动态库参与链接，直接执行 `target/release/daedalus` 会报找不到 `libbevy_dylib*.so`。`cargo run` 会自动设置 `LD_LIBRARY_PATH`，并通过 `CARGO_MANIFEST_DIR` 让 bevy 找到仓库根的 `assets/`。首次编译会把 bevy 作为动态库全量构建一遍，耗时较长属正常。
-- `config.toml` 从**当前工作目录**读取，保持在仓库根目录下启动。
+- **开发迭代建议用 `cargo run` 启动**：默认特性包含 `dynamic-linking`（bevy 以动态库参与链接，增量编译快），此时直接执行 `target/release/daedalus` 会报找不到 `libbevy_dylib*.so`；`cargo run` 会自动设置 `LD_LIBRARY_PATH`，并通过 `CARGO_MANIFEST_DIR` 让 bevy 找到仓库根的 `assets/`。首次编译会把 bevy 作为动态库全量构建一遍，耗时较长属正常。
+- 上文 ROS2 命令用的是 `--no-default-features`，**不含 `dynamic-linking`**，产出的是静态链入 Bevy 与 Rust std 的**独立二进制**，可直接执行 `target/release/daedalus`（无需 `cargo run`，只需先 source ROS 环境让 librcl 可见）；发行包就是这么构建的。
+- `config.toml` **优先从当前工作目录读取**，找不到时回退到**可执行文件同目录**；开发时在仓库根目录下启动即可。
 - 消息定义变更、升级或更换 ROS2 环境后：重建 overlay 并执行 `cargo clean -p r2r_msg_gen`（原理同 Windows 坑位 1/6，否则运行期可能在 GimbalCmd 订阅处 panic `RCL_RET_ERROR`）。
 
 ### WSL2 / 无显示器环境
@@ -175,7 +177,7 @@ cargo run --no-default-features --features ros2 --release
 | 编译 bevy 时 alsa-sys / pkg-config 找不到 alsa | `sudo apt install libasound2-dev` |
 | 编译 bevy 时报 libudev 缺失 | `sudo apt install libudev-dev` |
 | 启动报 `error while loading shared libraries: librcl.so ...` | 当前 shell 没 source ROS2 环境，重新两级 `source`（见流程第 2 步） |
-| 启动报找不到 `libbevy_dylib*.so` | 直接执行了二进制；改用 `cargo run`（见流程要点） |
+| 启动报找不到 `libbevy_dylib*.so` | 用了含 `dynamic-linking` 特性的构建（默认特性含它）却直接执行二进制；改用 `cargo run`，或用 `--no-default-features` 构建独立二进制（见流程要点） |
 | 启动后 wgpu 报无可用 Adapter / Vulkan 初始化失败 | 装对应 GPU 驱动的 Vulkan 用户态（AMD/Intel `mesa-vulkan-drivers`，NVIDIA 专有驱动）；WSL2 见上 |
 
 ---
@@ -223,7 +225,54 @@ cargo run --features talos,ffmpeg --bin talos_gimbal_mock_server
 
 ---
 
-## 六、日常开发备注
+## 六、打包与分发（预编译发行包）
+
+为 **Ubuntu 22.04/Humble、24.04/Jazzy、26.04/Lyrical（x86_64）** 三个组合产出解压即用的 tarball，
+内含独立二进制（不含 `dynamic-linking`）、`assets/`、`config.toml`、`rm_interfaces` overlay 和 `run.sh`。
+目标机只需要：对应版本的 `ros-<distro>-ros-base` + Vulkan GPU 驱动 + 桌面会话，**无需 Rust / colcon**。
+
+> ROS2 与 Ubuntu 版本是硬绑定的（r2r 按发行版头文件/ABI 编译），三个包互不通用；
+> 各发行版的官方 deb 也只面向各自的 Ubuntu 版本（如 Lyrical 只发 26.04）。
+
+### 触发方式
+
+| 方式 | 入口 | 产物 |
+|---|---|---|
+| 推 `ci/**` 分支 | GitHub Actions `release` workflow | Actions artifact（保留 14 天），试跑/调试用 |
+| 推 `v*` tag | 同上 | 三个 tarball 附加到 GitHub Release |
+| 合入 master 后 | workflow 页面手动 `Run workflow` | 同分支推送 |
+| 本地 Docker | `bash packaging/build.sh <humble\|jazzy\|lyrical>` | 仓库根 `dist/*.tar.gz` |
+
+### 包内结构与文件清单
+
+```
+daedalus-<版本>-ubuntu<版本号>-<distro>-x86_64.tar.gz
+├── daedalus            # 独立 ELF（静态链入 Bevy；ldd 自检无 bevy_dylib/动态 std）
+├── run.sh              # source /opt/ros/<distro>/setup.bash + 注入包内 overlay 后 exec
+├── assets/             # 场景模型与音效（按 exe 同目录解析）
+├── config.toml         # 默认配置（优先读当前工作目录，其次 exe 同目录）
+├── install/            # rm_interfaces 的 colcon overlay（类型支持库）
+├── README.md           # 面向使用者的说明（环境要求/运行/配置/排障）
+└── LICENSE             # AGPL v3
+```
+
+### 相关文件
+
+| 文件 | 作用 |
+|---|---|
+| `packaging/Dockerfile` | 构建镜像（`ARG BASE=ros:<distro>-ros-base`）：系统依赖 + r2r 消息包 + Rust 工具链 + Xvfb/软件 Vulkan |
+| `packaging/build-in-container.sh` | 容器入口：colcon 构建 rm_interfaces → cargo 构建 → ldd 自检 → 打 tarball → Xvfb 冒烟测试 |
+| `packaging/build.sh` | 宿主机包装（docker build + docker run），CI 与本地共用 |
+| `packaging/run.sh.in`、`packaging/README.md.in` | `@ROS_DISTRO@`/`@UBUNTU@` 模板，构建时 sed 替换 |
+| `.github/workflows/release.yml` | 上述触发的 CI 入口 |
+
+冒烟测试说明：CI 无显示器，用 `xvfb-run` + mesa 软件 Vulkan（lavapipe）启动打包出的仿真器，
+以日志出现 `ROS2 integration enabled`（r2r 节点与全部话题在插件构建期创建成功）且无动态库加载错误、
+无 `Failed to load config.toml` 为通过标准。GPU 渲染与真实 DDS 联调仍需真机确认。
+
+---
+
+## 七、日常开发备注
 
 - 提交钩子（`.githooks/pre-commit`）会跑 `cargo fmt -- --check`，提交前先 `cargo fmt`。
 - `config.toml` 运行期热更新（改完保存即生效，无需重启），但目前热生效的只有 physics 段的 `substep_count`/`fixed_hz`；`[ros2]` 段（`publish_hz`/`publish_compressed`）在插件构建时读入一次，改动需重启。
