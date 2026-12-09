@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Daedalus 启动脚本（Ubuntu @UBUNTU@ + ROS 2 @ROS_DISTRO@）
+#
+# 用法：./run.sh [模拟器参数]
+# 可在任意目录执行；config.toml 优先从当前目录读取，否则用包内自带的那份。
+set -e
+
+PKG_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROS_SETUP="/opt/ros/@ROS_DISTRO@/setup.bash"
+
+if [ ! -f "$ROS_SETUP" ]; then
+    echo "错误：未找到 $ROS_SETUP，本包需要已安装 ROS 2 @ROS_DISTRO@" >&2
+    echo "安装：sudo apt install ros-@ROS_DISTRO@-ros-base" >&2
+    echo "参见 https://docs.ros.org/en/@ROS_DISTRO@/Get-Started/Installation/Ubuntu-Install-Debs.html" >&2
+    exit 1
+fi
+
+source "$ROS_SETUP"
+
+# 叠加包内 rm_interfaces overlay（自定义消息的类型支持库在 install/lib）
+export AMENT_PREFIX_PATH="$PKG_DIR/install:${AMENT_PREFIX_PATH:-}"
+export LD_LIBRARY_PATH="$PKG_DIR/install/lib:${LD_LIBRARY_PATH:-}"
+
+exec "$PKG_DIR/daedalus" "$@"
