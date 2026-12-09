@@ -20,7 +20,11 @@ if [ -n "${ROS_DISTRO:-}" ] && [ "${ROS_DISTRO}" != "$DISTRO" ]; then
     exit 1
 fi
 
+# ROS setup scripts reference unset debug vars (AMENT_TRACE_SETUP_FILES etc.),
+# which aborts under `set -u`; drop -u for the duration of sourcing.
+set +u
 source "/opt/ros/${DISTRO}/setup.bash"
+set -u
 export IDL_PACKAGE_FILTER="rm_interfaces;builtin_interfaces;geometry_msgs;sensor_msgs;std_msgs;visualization_msgs;tf2_msgs;nav_msgs"
 
 mkdir -p "$WORK" "$OUT"
@@ -32,7 +36,10 @@ colcon build \
     --install-base "$WORK/install" \
     --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 # overlay 供 r2r 的 build 脚本发现自定义消息（AMENT_PREFIX_PATH）
+# 同样要在无 -u 环境下 source（setup.bash 会链到 underlay 的 ROS 脚本）
+set +u
 source "$WORK/install/setup.bash"
+set -u
 
 echo "=== [2/4] cargo build (standalone binary, no dynamic-linking) ==="
 export CARGO_TARGET_DIR="$WORK/target"
