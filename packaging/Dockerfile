@@ -60,5 +60,7 @@ RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
 # r2r 的 build 脚本会对这些变量做哈希缓存，固定下来让镜像层缓存有效
 ENV IDL_PACKAGE_FILTER="rm_interfaces;builtin_interfaces;geometry_msgs;sensor_msgs;std_msgs;visualization_msgs;tf2_msgs;nav_msgs"
 
-COPY build-in-container.sh /usr/local/bin/build-in-container.sh
+# --chmod: the source file may not carry the exec bit in git (Windows checkouts),
+# and COPY preserves source permissions, so force 0755 explicitly.
+COPY --chmod=0755 build-in-container.sh /usr/local/bin/build-in-container.sh
 ENTRYPOINT ["/usr/local/bin/build-in-container.sh"]
