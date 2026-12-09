@@ -80,7 +80,7 @@ imu_hz = 200.0             # /imu (sensor_msgs/Imu) rate cap in Hz (read once at
 #   rmuc - full RMUC arena: ground + outposts + power rune + tech core
 #   rmul - simple RMUL field: only GROUND_RMUL.glb
 map = "rmul"
-# 对手机器人会追击并推挤玩家;导航/建图联调时设 false 拿到确定性场景。
+# 生成靶车
 spawn_opponents = false
 
 [physics]
