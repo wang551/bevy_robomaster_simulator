@@ -12,7 +12,8 @@ OUT=/out
 WORK=/work
 
 DISTRO="${1:?usage: build-in-container.sh <ros-distro> [version]}"
-VERSION="${2:-$(git -C "$SRC" describe --tags --always 2>/dev/null || echo dev)}"
+# safe.directory: the mounted repo is owned by a different UID inside the container
+VERSION="${2:-$(git -C "$SRC" -c safe.directory="$SRC" describe --tags --always 2>/dev/null || echo dev)}"
 
 # ros 官方镜像自带 ROS_DISTRO 环境变量；对不上的话说明 base 镜像选错了
 if [ -n "${ROS_DISTRO:-}" ] && [ "${ROS_DISTRO}" != "$DISTRO" ]; then
@@ -30,10 +31,13 @@ export IDL_PACKAGE_FILTER="rm_interfaces;builtin_interfaces;geometry_msgs;sensor
 mkdir -p "$WORK" "$OUT"
 
 echo "=== [1/4] colcon build rm_interfaces ==="
+# --merge-install: flat install/ layout (install/lib, install/share) so the
+# packaged overlay is a single relocatable ament prefix; run.sh relies on it.
 colcon build \
     --base-paths "$SRC/rm_interfaces" \
     --build-base "$WORK/colcon-build" \
     --install-base "$WORK/install" \
+    --merge-install \
     --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
 # overlay 供 r2r 的 build 脚本发现自定义消息（AMENT_PREFIX_PATH）
 # 同样要在无 -u 环境下 source（setup.bash 会链到 underlay 的 ROS 脚本）
