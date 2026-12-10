@@ -30,6 +30,8 @@
 !*.py
 !/LICENSE
 !/.githooks/*
+!/.github/workflows/*
+!/packaging/*
 
 # ---------- 显式排除（覆盖上方放行） ----------
 # 构建产物 / 生成目录 / 工具状态
@@ -38,6 +40,7 @@
 /install/
 /log/
 /build/
+/dist/
 .mimosa/
 assets_old
 .idea
@@ -53,6 +56,6 @@ assets/*.blend1
 # 截图（demo.png 保留）
 screenshot-*.png
 
-# 用户本地脚本（cargo-wrapper.sh 保留）
-build.sh
-env.sh
+# 用户本地脚本（cargo-wrapper.sh 保留；锚定仓库根，别遮住 packaging/build.sh）
+/build.sh
+/env.sh

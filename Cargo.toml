@@ -3,7 +3,7 @@ members = [".", "crates/*"]
 resolver = "2"
 
 [workspace.dependencies]
-bevy = { version = "0.19", features = ["dynamic_linking", "jpeg"] }
+bevy = { version = "0.19", features = ["jpeg"] }
 avian3d = "0.7"
 bevy-inspector-egui = "0.37"
 memmap2 = { version = "0" }
@@ -18,7 +18,11 @@ default-run = "daedalus"
 ros2 = ["dep:r2r"]
 talos = ["dep:talos-ipc"]
 ffmpeg = ["dep:ffmpeg-next"]
-default = ["talos"]
+# Dev-only: build bevy as a shared library for faster iteration. Requires
+# launching through `cargo run` (it injects the dylib search path); release
+# packaging builds with --no-default-features to get a standalone binary.
+dynamic-linking = ["bevy/dynamic_linking"]
+default = ["talos", "dynamic-linking"]
 
 [dependencies]
 bevy = { workspace = true }

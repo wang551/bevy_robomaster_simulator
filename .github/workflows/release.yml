@@ -1,0 +1,73 @@
+# Daedalus 发行包构建
+#
+# - 推 tag (v*)   -> 三个发行包构建 + 冒烟测试后附加到 GitHub Release
+# - 推 ci/** 分支 -> 只构建并上传 artifact（workflow_dispatch 要等 workflow
+#                    进入默认分支后才能手动触发，试跑阶段用 ci/** 推送触发）
+# - workflow_dispatch -> 合入 master 后的手动触发入口
+#
+# Ubuntu 版本 <-> ROS 发行版：22.04/Humble、24.04/Jazzy、26.04/Lyrical。
+# 构建逻辑全部在 packaging/build.sh（Docker，宿主也可复现）。
+
+name: release
+
+on:
+  push:
+    branches:
+      - 'ci/**'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    name: package (${{ matrix.distro }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - distro: humble
+            ubuntu: '22.04'
+          - distro: jazzy
+            ubuntu: '24.04'
+          - distro: lyrical
+            ubuntu: '26.04'
+    steps:
+      - uses: actions/checkout@v7
+
+      # Bevy 全量 release 编译的 cargo target 有十几 GB，runner 磁盘紧张，先腾地方
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+            /opt/hostedtoolcache/CodeQL /usr/local/.ghcup
+          sudo docker image prune -af || true
+          df -h /
+
+      - name: Build release tarball
+        run: bash packaging/build.sh ${{ matrix.distro }}
+
+      - name: Upload artifact (branch pushes)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: daedalus-ubuntu${{ matrix.ubuntu }}-${{ matrix.distro }}-x86_64
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0   # 内容已是 tar.gz，无需二次压缩
+
+      - name: Attach to GitHub Release (tag pushes)
+        if: ${{ startsWith(github.ref, 'refs/tags/') }}
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/*.tar.gz
+          fail_on_unmatched_files: true
+          generate_release_notes: true

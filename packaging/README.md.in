@@ -1,0 +1,73 @@
+# Daedalus — Ubuntu @UBUNTU@ / ROS 2 @ROS_DISTRO@ 发行包
+
+RoboMaster 视觉算法验证仿真器（Bevy 0.19 + avian3d）。本包为 **ROS2 接口版**预编译包，
+面向 **Ubuntu @UBUNTU@ (x86_64) + ROS 2 @ROS_DISTRO@**，解压即可运行，无需 Rust 工具链或 colcon。
+
+## 1. 环境要求
+
+| 组件 | 要求 |
+|---|---|
+| 系统 | Ubuntu @UBUNTU@ x86_64，桌面会话（X11 或 Wayland） |
+| ROS 2 | `ros-@ROS_DISTRO@-ros-base`（仿真器动态链接 librcl 等，运行期必须） |
+| GPU | 支持 Vulkan 的驱动：AMD/Intel 装 `mesa-vulkan-drivers`，NVIDIA 装专有驱动 |
+| 音频（可选） | `libasound2`；无声卡只影响提示音，不影响运行 |
+
+安装 ROS 2（已装可跳过）：
+
+```sh
+sudo apt update
+sudo apt install ros-@ROS_DISTRO@-ros-base
+```
+
+## 2. 运行
+
+```sh
+tar xzf daedalus-*-ubuntu@UBUNTU@-@ROS_DISTRO@-x86_64.tar.gz
+cd daedalus-*-ubuntu@UBUNTU@-@ROS_DISTRO@-x86_64
+./run.sh
+```
+
+`run.sh` 会自动 source ROS 2 环境、注入包内 `rm_interfaces` overlay，然后启动仿真器。
+也可以在任意目录执行 `安装路径/run.sh`。
+
+## 3. 目录内容
+
+| 路径 | 说明 |
+|---|---|
+| `daedalus` | 仿真器主程序（独立 ELF，静态链入 Bevy） |
+| `run.sh` | 启动脚本（source ROS 环境 + overlay） |
+| `assets/` | 场景模型与音效（程序按 exe 同目录查找，勿改名/挪动） |
+| `config.toml` | 运行配置（分辨率、物理参数、ROS2 发布频率等） |
+| `install/` | `rm_interfaces` 消息包的 colcon 产物（overlay，勿删） |
+| `docs/user-guide.md` | 面向使用者的完整说明（键位/接口/坐标系/命中判定） |
+
+## 4. 配置
+
+- `config.toml` **优先从启动时的当前目录读取**，找不到才用 exe 同目录包内的那份；
+  想定制配置时复制一份到工作目录即可，原包不动。
+- 改动物理段（`[physics]`）支持热重载；`[ros2]` 段与场景/渲染参数改动需重启。
+
+## 5. ROS2 接口速览
+
+话题接口、坐标系约定、云台控制协议、键位与命中判定的完整说明见包内 **`docs/user-guide.md`**。常用话题：
+
+- 发布：`/image_raw`（或 `/image_raw/compressed`）、`/camera_info`、`/tf`、`/odom`、`/imu`
+- 订阅：`/rm_gimbal/cmd`（云台角度差指令）、`/cmd_vel`（底盘速度）
+
+局域网订阅 `/image_raw` 注意带宽（原始图一帧 ~4.7MB、全速可达数百 MB/s），慢链路请在 `config.toml` 设
+`[ros2] publish_compressed = true` 改发 JPEG。
+
+## 6. 常见问题
+
+| 症状 | 处理 |
+|---|---|
+| `wgpu` 报无可用 Adapter / Vulkan 初始化失败 | 装 Vulkan 用户态驱动（见环境要求）；NVIDIA 卡确认装的是专有驱动 |
+| 虚拟机里黑屏 / 帧率极低 | 虚拟机常缺 GPU/Vulkan 加速；开启 3D 加速仍不行建议改用双系统/原生 Ubuntu |
+| `error while loading shared libraries: librcl.so` | 没 ROS 2 环境：用 `./run.sh` 启动（它会 source），或先 `source /opt/ros/@ROS_DISTRO@/setup.bash` |
+| `ros2` 命令找不到 `rm_interfaces` 类型 | 自己的终端也要叠加包内 overlay：`source <包目录>/install/setup.bash` |
+| 窗口空白 / 极慢 | WSL/远程桌面下软件渲染导致，属正常；请用带 GPU 的桌面会话 |
+| 订阅不到话题 | 与 ROS 端确认 `ROS_DOMAIN_ID` 一致；更多排障见包内 `docs/user-guide.md` 第 9 节 |
+
+## 7. 许可
+
+AGPL v3，见包内 `LICENSE`。上游仓库：https://github.com/Blackjack200/bevy_robomaster_simulator
