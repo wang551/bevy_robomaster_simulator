@@ -39,6 +39,7 @@ cd daedalus-*-ubuntu@UBUNTU@-@ROS_DISTRO@-x86_64
 | `assets/` | 场景模型与音效（程序按 exe 同目录查找，勿改名/挪动） |
 | `config.toml` | 运行配置（分辨率、物理参数、ROS2 发布频率等） |
 | `install/` | `rm_interfaces` 消息包的 colcon 产物（overlay，勿删） |
+| `docs/user-guide.md` | 面向使用者的完整说明（键位/接口/坐标系/命中判定） |
 
 ## 4. 配置
 
@@ -48,12 +49,12 @@ cd daedalus-*-ubuntu@UBUNTU@-@ROS_DISTRO@-x86_64
 
 ## 5. ROS2 接口速览
 
-话题接口、坐标系约定与控制协议详见上游仓库 `docs/ros2-autoaim.md`。常用话题：
+话题接口、坐标系约定、云台控制协议、键位与命中判定的完整说明见包内 **`docs/user-guide.md`**。常用话题：
 
-- 发布：`/image_raw`（或 `/image_raw/compressed`）、`/camera_info`、`/livox/lidar`、`/tf`、`/odom`、`/imu`
+- 发布：`/image_raw`（或 `/image_raw/compressed`）、`/camera_info`、`/tf`、`/odom`、`/imu`
 - 订阅：`/rm_gimbal/cmd`（云台角度差指令）、`/cmd_vel`（底盘速度）
 
-局域网订阅 `/image_raw` 注意带宽（原始图 ~500MB/s），慢链路请在 `config.toml` 设
+局域网订阅 `/image_raw` 注意带宽（原始图一帧 ~4.7MB、全速可达数百 MB/s），慢链路请在 `config.toml` 设
 `[ros2] publish_compressed = true` 改发 JPEG。
 
 ## 6. 常见问题
@@ -61,9 +62,11 @@ cd daedalus-*-ubuntu@UBUNTU@-@ROS_DISTRO@-x86_64
 | 症状 | 处理 |
 |---|---|
 | `wgpu` 报无可用 Adapter / Vulkan 初始化失败 | 装 Vulkan 用户态驱动（见环境要求）；NVIDIA 卡确认装的是专有驱动 |
+| 虚拟机里黑屏 / 帧率极低 | 虚拟机常缺 GPU/Vulkan 加速；开启 3D 加速仍不行建议改用双系统/原生 Ubuntu |
 | `error while loading shared libraries: librcl.so` | 没 ROS 2 环境：用 `./run.sh` 启动（它会 source），或先 `source /opt/ros/@ROS_DISTRO@/setup.bash` |
+| `ros2` 命令找不到 `rm_interfaces` 类型 | 自己的终端也要叠加包内 overlay：`source <包目录>/install/setup.bash` |
 | 窗口空白 / 极慢 | WSL/远程桌面下软件渲染导致，属正常；请用带 GPU 的桌面会话 |
-| 订阅不到话题 | 与 ROS 端确认 `ROS_DOMAIN_ID` 一致；DDS 版本差异见上游文档 |
+| 订阅不到话题 | 与 ROS 端确认 `ROS_DOMAIN_ID` 一致；更多排障见包内 `docs/user-guide.md` 第 9 节 |
 
 ## 7. 许可
 

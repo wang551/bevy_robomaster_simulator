@@ -107,7 +107,7 @@ cargo run --no-default-features --features ros2 --release
 
 仿真器窗口出现、进入场景后：
 
-1. 按 **F5** 打开自瞄订阅（窗口内有效，开/关有提示；不开时 `/rm_gimbal/cmd` 的消息会被忽略）。
+1. 确认窗口左下 HUD 显示 `auto-aim=ON`（自瞄订阅**默认开启**，`F5` 可切换开/关；关闭时 `/rm_gimbal/cmd` 的消息会被忽略）。
 2. 另开终端（已 source 同一 ROS 环境 + `install/setup.bash`）：
 
 ```sh
@@ -115,7 +115,7 @@ ros2 topic list
 # 应看到 /camera_info /image_raw /tf /gimbal_pose /odom /imu /livox/lidar ... /rm_gimbal/cmd /cmd_vel
 
 ros2 topic hz /image_raw                      # 默认约等于 [ros2] publish_hz = 60
-ros2 topic echo /gimbal_pose --field pose     # 手动转动云台（方向键）观察变化
+ros2 topic echo /gimbal_pose --field pose     # 先按 F5 关闭自瞄订阅，再用方向键手动转动云台观察变化
 ```
 
 自瞄节点工程（colcon 工作区）与仿真器 overlay 的关系见 [9.3 构建与运行](#93-构建与运行)。
@@ -135,7 +135,7 @@ ros2 topic echo /gimbal_pose --field pose     # 手动转动云台（方向键�
 | `/image_raw/compressed` | `sensor_msgs/CompressedImage` | `publish_hz` | JPEG。与 `/image_raw` **二选一**，由 `[ros2] publish_compressed` 决定（重启生效）；命名遵循 image_transport 约定 |
 | `/tf` | `tf2_msgs/TFMessage` | **每个渲染帧**（不节流，可达 100+ Hz） | 整棵 TF 树打包在一条消息里，见第 5 节 |
 | `/gimbal_pose` | `geometry_msgs/PoseStamped` | 每渲染帧 | `gimbal_link` 相对父 frame `odom` 的位姿 |
-| `/odom_pose` | `geometry_msgs/PoseStamped` | 每渲染帧 | `odom` 相对父 frame `map` 的位姿 |
+| `/odom_pose` | `geometry_msgs/PoseStamped` | 每渲染帧 | `base_link` 在父 frame `odom` 下的位姿 |
 | `/muzzle_pose` | `geometry_msgs/PoseStamped` | 每渲染帧 | `muzzle_link` 相对父 frame `muzzle` |
 | `/camera_pose` | `geometry_msgs/PoseStamped` | 每渲染帧 | `camera_link` 相对父 frame `gimbal_link` |
 | `/livox/lidar` | `sensor_msgs/PointCloud2` | `[livox_ros] publish_freq`（默认 10Hz） | 由深度图模拟的 Livox 风格点云；`[livox_ros] enabled = true` 时才发布 |
@@ -265,14 +265,14 @@ bool   fire_advice         # true 触发开火一次（仿真器限频 10 发/�
 | **指令性质（增量基准）** | 每条消息以**云台当前实际朝向**为基准累加（下位机行为 `current += diff`）。推荐发送端用反馈算增量：`yaw_diff = 目标yaw − 当前云台yaw`（反馈取 `/tf` 的 `odom→gimbal_link` 或 `/gimbal_pose`），这样闭环发送下仿真器能无偏还原绝对目标、PID 滞后不会累积成漂移 |
 | 增量丢包 | BestEffort + 增量语义天然兼容丢包：发送端按反馈闭环算增量时，丢一条下一条自动纠正（延迟一个周期收敛），无需可靠传输 |
 | 无解 | `distance = -1.0` → 仿真器移除跟踪目标、PID 停止驱动。**注意消息其他字段默认值 0 会被当作有效指令**（`yaw_diff=0/pitch_diff=0` 是"保持当前朝向"的合法指令），无解时务必显式发 `distance=-1.0`，不要发全零消息 |
-| 开火 | `fire_advice = true` 触发一次发射，仿真器限频 **10Hz**（超频的 fire 被静默丢弃）。F5 开启后 Space 手动开火仍可用，但外部 fire_advice 与之独立 |
+| 开火 | `fire_advice = true` 触发一次发射，仿真器限频 **10Hz**（超频的 fire 被静默丢弃）。自瞄订阅开启（默认）期间 Space 手动开火仍可用，外部 fire_advice 与之独立 |
 | 消息频率 | 建议 ≥ 50Hz 持续发布（每条独立生效，同帧内多条会求和后一次应用）。长时间不发消息 = 云台停在当前位置 |
-| **F5 总开关** | 仿真器窗口内按 **F5** 才开始消费 `/rm_gimbal/cmd`；关闭时消息被静默忽略（这也是"发了没反应"的第一大原因）。F5 开启期间方向键手动云台被禁用，`WASD` 底盘仍可手动开 |
+| **F5 总开关** | 自瞄订阅**默认开启**；仿真器窗口内按 **F5** 可切换开/关，关闭时消息被静默忽略（"发了没反应"时先看 HUD 左下角的 auto-aim 状态）。F5 开启期间方向键手动云台被禁用，`WASD` 底盘仍可手动开 |
 | 联调日志 | 仿真器以 2Hz 打印收到的指令：`[ROS2] GimbalCmd yaw=.. pitch=.. yaw_diff=.. pitch_diff=.. distance=.. fire=..`，收发字段逐值比对、验证符号约定都靠它（`yaw`/`pitch` 只进日志不进控制） |
 
 ### 6.3 手动冒烟测试
 
-不用写代码就能验证整条链路（先按 F5）。**注意 `ros2 topic pub` 默认 1Hz 连发**——增量语义下连续消息会持续累加，验证单次转动要用 `--once`：
+不用写代码就能验证整条链路（自瞄订阅默认开启；若之前按过 F5 关闭，请先按 F5 恢复）。**注意 `ros2 topic pub` 默认 1Hz 连发**——增量语义下连续消息会持续累加，验证单次转动要用 `--once`：
 
 ```sh
 source /opt/ros/<distro>/setup.bash && source <simulator>/install/setup.bash
@@ -332,7 +332,7 @@ pitch_diff = 目标仰角 − 当前仰角               # 正 = 抬头
 | 弹径 / 质量 | 17mm / 3.2 g | 球形碰撞体 |
 | 气动阻力 | **默认关闭** | `[projectile.aerodynamics] enabled = false`；开启后为二次阻力（ρ、Cd、风矢量可配） |
 | 寿命 | 5 s | 之后消失 |
-| 命中判定 | RM 规则入射角门控 | 下边缘 105°/上边缘 120°/左右 145°，背面来弹不计数；阈值 `[armor]` 段可热重载 |
+| 命中判定 | 单一入射角门控 | 弹丸来向与装甲板外法线夹角 ≤ `[armor] hit_angle_max`（默认 75°，可热重载）；弹着点须落在受击面矩形内；己方装甲接触不计 |
 
 ### 7.3 弹道补偿（你的求解器要做的事）
 
@@ -354,12 +354,14 @@ drop = 0.5 · 9.81 · t²   # 下坠量（米）
 | 实体 | 位置 | 队伍 | 说明 |
 |---|---|---|---|
 | 玩家步兵（你控制的） | (0, 1, 0) | **红** | `Controlled`；相机/云台指令作用于它 |
-| 假人步兵 | (1, 1, 1) | 蓝 | `Tab` 切换控制权到假人 |
-| 假人英雄 | (2, 1, 1) | 蓝 | 大装甲板配置，会主动攻击 |
+| 假人步兵 | (1, 1, 1) | 蓝 | `Tab` 切换控制权到假人；无自主行为，仅响应键盘 |
+| 假人英雄 | (2, 1, 1) | 蓝 | 大装甲板配置；无自主行为，仅响应键盘 |
 | 前哨站 ×2 | 场地固定点 | 红/蓝各一 | **绕轴持续旋转 0.8π rad/s**——打前哨要预测相位 |
 | 能量机关 | 场地固定点 | 双面各一 | 小/大机关两扇面，各 5 个扇叶；`power_rune_*` frame 仅在激活期出现 |
 | 标定板 CALIB.glb ×2 | (1, 2.5, 1)、(2, 0.5, 2) | — | 高对比标定图案，可用于手眼标定/内参验证 |
 | 场地 GROUND.glb | 原点 | — | 含飞镖发射方向标记 |
+
+> 假人（含英雄）只在 `[scene] spawn_opponents = true` 时生成（仓库当前 `config.toml` 为 `false`，导航/建图联调请显式打开）；它们没有任何自主 AI，松开键盘即静止。前哨站与能量机关仅 RMUC 地图（`[scene] map = "rmuc"`）加载。
 
 控制键速查（完整表见 README / 附录 12.3）：
 
@@ -395,13 +397,13 @@ on_control : 100Hz 定时 —— 取目标 → 解算 yaw/pitch/distance/fire �
 接口约定（详见 docs/ros2-autoaim.md）：
   订阅 /image_raw、/camera_info   1440x1080 RGB8 图像 + 内参（BestEffort 即可）
   订阅 /tf                       装甲板等真值位姿（视觉检测前的调试替代）
-  发布 /rm_gimbal/cmd            GimbalCmd；必须 BestEffort（仿真器订阅端是 sensor_data QoS）
+  发布 /rm_gimbal/cmd            GimbalCmd；推荐 BestEffort（仿真器订阅端是 sensor_data QoS，Reliable 也能匹配）
 
 运行前：
   source /opt/ros/<distro>/setup.bash
   source <本仓库>/install/setup.bash    # 提供 rm_interfaces
   python3 autoaim_template.py
-  （另：仿真器窗口内按 F5 开启自瞄订阅）
+  （另：仿真器自瞄订阅默认开启，F5 可切换）
 """
 import math
 
@@ -418,7 +420,7 @@ CONTROL_HZ = 100.0         # 控制频率，建议不低于图像帧率
 
 
 def sensor_qos(depth: int = 5) -> QoSProfile:
-    # 关键：发布端必须 BestEffort，Reliable 匹配不上仿真器的 BestEffort 订阅
+    # 推荐 BestEffort：仿真器订阅端是 sensor_data QoS（Reliable 发布端同样能匹配，但会带来重传开销）
     return QoSProfile(
         reliability=ReliabilityPolicy.BEST_EFFORT,
         history=HistoryPolicy.KEEP_LAST,
@@ -581,7 +583,7 @@ class AutoAimNode : public rclcpp::Node {
     tf_buffer_ = std::make_unique<tf2_ros::Buffer>(get_clock());
     tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
 
-    // 关键：SensorDataQoS = BestEffort，Reliable 匹配不上仿真器的 BestEffort 订阅
+    // 推荐 SensorDataQoS = BestEffort（仿真器订阅端即此配置；Reliable 发布端同样能匹配）
     const auto qos = rclcpp::SensorDataQoS();
     camera_info_sub_ = create_subscription<sensor_msgs::msg::CameraInfo>(
         "/camera_info", qos, [this](sensor_msgs::msg::CameraInfo::ConstSharedPtr msg) {
@@ -666,12 +668,12 @@ cd ~/rm_ws && colcon build && source install/setup.bash
 ros2 run rm_autoaim_template autoaim_node       # C++
 python3 autoaim_template.py                     # Python
 
-# 4. 仿真器窗口内按 F5，开始闭环
+# 4. 保持仿真器窗口运行（自瞄订阅默认开启；若 HUD 显示 auto-aim=OFF，按 F5 打开）
 ```
 
 联调顺序建议（自底向上，每步都有明确观测点）：
 
-1. **链路验证**：骨架直接跑 + F5 → 仿真器终端出现 2Hz `GimbalCmd` 日志。
+1. **链路验证**：骨架直接跑（自瞄订阅默认开启）→ 仿真器终端出现 2Hz `GimbalCmd` 日志。
 2. **解算验证（真值）**：在 `on_control` 里查 `/tf` 取 `armor_N` 位姿，按 6.4 公式解算 → 云台应持续咬住选定装甲板；切换假人/旋转底盘考验跟踪。
 3. **弹道验证**：解算加 7.3 补偿 + `fire_advice` → 观察命中率。
 4. **视觉接入**：`on_image` 里实现检测/PnP，与 `/tf` 真值对拍误差，再替换解算输入。
@@ -719,7 +721,7 @@ Fixed Frame 设为 **`map`**：
 
 | 症状 | 原因 / 解决 |
 |---|---|
-| 发了 `/rm_gimbal/cmd` 云台毫无反应 | ① 仿真器窗口没按 **F5**；② 发布端 QoS 是 Reliable（必须 BestEffort，见 6.2）；③ 消息里 `distance` 忘了给有效值（或全零消息语义错） |
+| 发了 `/rm_gimbal/cmd` 云台毫无反应 | ① HUD 显示 `auto-aim=OFF`（被 F5 关闭，再按一次恢复）；② 话题名/类型没对上（`ros2 topic list` 确认 `/rm_gimbal/cmd` 存在、`ros2 interface show` 能看到消息）；③ 消息里 `distance` 忘了给有效值（或全零消息语义错） |
 | 云台动一下就停 / 行为像抽风 | 消息发得太稀（PID 需要连续 retarget）；或无解时没发 `distance=-1.0` 而是停发 |
 | `ros2 topic list` 看不到话题 / 时有时无 | discovery 未完成或 daemon 状态异常：`ros2 daemon stop` 后重试 |
 | echo `/image_raw` 卡死/巨量输出 | 一帧 4.7MB；用 `--field header` 只看头，或加 `--qos-reliability best_effort` |
@@ -728,7 +730,7 @@ Fixed Frame 设为 **`map`**：
 | 改了 `.msg` 后 Rust 编译还是旧定义 | colcon 重编 `rm_interfaces` 后执行 `cargo clean -p r2r_msg_gen` |
 | 运行时启动即 panic `RCL_RET_ERROR`（GimbalCmd 订阅处） | ROS 环境升级导致 overlay 与 Rust 绑定 ABI 失配：重编 overlay + `cargo clean -p r2r_msg_gen` |
 | `ros2 run` 找不到 `rm_interfaces` 类型 | 没 source 仿真器 overlay：`source <simulator>/install/setup.bash` |
-| 云台方向和预期相反 | 先用 6.3 的冒烟命令标定你对符号约定的理解（yaw 正 = 俯视逆时针/向左；pitch 90 = 水平、>90 抬头），再检查解算公式 |
+| 云台方向和预期相反 | 先用 6.3 的冒烟命令标定你对符号约定的理解（`yaw_diff` 正 = 俯视逆时针/向左；`pitch_diff` 正 = 抬头；回读仰角 = −euler_pitch，见 6.4），再检查解算公式 |
 | WSL2 下黑屏/渲染异常 | 使用原生桌面；WSL 有内置 wgpu 适配但依赖宿主 GPU 驱动配置 |
 
 ---

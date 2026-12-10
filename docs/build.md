@@ -252,7 +252,8 @@ daedalus-<版本>-ubuntu<版本号>-<distro>-x86_64.tar.gz
 ├── assets/             # 场景模型与音效（按 exe 同目录解析）
 ├── config.toml         # 默认配置（优先读当前工作目录，其次 exe 同目录）
 ├── install/            # rm_interfaces 的 colcon overlay（类型支持库）
-├── README.md           # 面向使用者的说明（环境要求/运行/配置/排障）
+├── docs/user-guide.md  # 面向使用者的完整说明（键位/接口/坐标系/命中判定）
+├── README.md           # 包说明（环境要求/运行/配置/排障）
 └── LICENSE             # AGPL v3
 ```
 

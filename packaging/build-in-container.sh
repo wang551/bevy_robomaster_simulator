@@ -77,6 +77,8 @@ mkdir -p "$STAGE"
 cp "$BIN" "$STAGE/daedalus"
 cp -r "$SRC/assets" "$STAGE/assets"
 cp "$SRC/config.toml" "$SRC/LICENSE" "$STAGE/"
+mkdir -p "$STAGE/docs"
+cp "$SRC/docs/user-guide.md" "$STAGE/docs/user-guide.md"
 cp -r "$WORK/install" "$STAGE/install"
 sed -e "s/@ROS_DISTRO@/${DISTRO}/g" -e "s/@UBUNTU@/${UBUNTU}/g" \
     "$SRC/packaging/run.sh.in" > "$STAGE/run.sh"

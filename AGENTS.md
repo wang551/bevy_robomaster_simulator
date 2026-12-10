@@ -20,7 +20,7 @@
 - `third_party/r2r_msg_gen` — vendored patch of r2r_msg_gen (r2r 0.9.6 is pinned to a git tag in Cargo.toml via `[patch.crates-io]` because it was never published to crates.io; the vendored crate is wired via `[patch."https://github.com/sequenceplanner/r2r"]` to override the git checkout's copy — moving it back to `[patch.crates-io]` breaks the ros2 build)
 - `packaging/` — release packaging: per-ROS-distro Docker build (Ubuntu 22.04/Humble, 24.04/Jazzy, 26.04/Lyrical, x86_64) producing standalone tarballs; `build.sh` is the host entry shared by CI. Workflow: `.github/workflows/release.yml` (`ci/**` pushes → artifacts, `v*` tags → GitHub Release, see `docs/build.md` §6)
 - `config.toml` — runtime config (window present mode, capture resolutions, physics Hz, vehicle/projectile params)
-- `docs/` — developer docs (`build.md` build guide incl. the Windows/pixi workflow, `ros2-autoaim.md` ROS2 auto-aim dev guide)
+- `docs/` — docs (`build.md` build guide incl. the Windows/pixi workflow, `ros2-autoaim.md` ROS2 auto-aim dev guide, `user-guide.md` end-user/competitor-facing simulator manual — shipped in release tarballs; must NOT mention ground-truth topics: `armor_*`/`power_rune_*` TF frames, `/simulator/marker`)
 
 ## Build / Test
 
